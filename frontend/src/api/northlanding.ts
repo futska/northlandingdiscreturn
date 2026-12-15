@@ -129,6 +129,8 @@ export type DiscUpdateIsFound = boolean | null;
 
 export type DiscUpdateIsReturned = boolean | null;
 
+export type DiscUpdateFinalNoticeSent = boolean | null;
+
 export interface DiscUpdate {
   manufacturer?: DiscUpdateManufacturer;
   name?: DiscUpdateName;
@@ -140,6 +142,7 @@ export interface DiscUpdate {
   is_clear?: DiscUpdateIsClear;
   is_found?: DiscUpdateIsFound;
   is_returned?: DiscUpdateIsReturned;
+  final_notice_sent?: DiscUpdateFinalNoticeSent;
 }
 
 export interface HTTPValidationError {
@@ -282,6 +285,7 @@ page_size?: number;
 is_found?: boolean | null;
 is_returned?: boolean | null;
 owner_name?: string | null;
+final_notice_sent?: boolean | null;
 };
 
 export type ExportDiscsParams = {

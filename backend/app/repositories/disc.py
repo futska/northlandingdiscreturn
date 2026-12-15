@@ -1,7 +1,7 @@
 # backend/app/repositories/disc.py
 import uuid
 from datetime import date
-from sqlalchemy import select, func
+from sqlalchemy import select, func, update
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.disc import Disc, DiscPhoto
@@ -50,7 +50,7 @@ class DiscRepository:
         return result.scalar_one_or_none()
 
     @staticmethod
-    def _apply_filters(stmt, *, is_found, is_returned, owner_name):
+    def _apply_filters(stmt, *, is_found, is_returned, owner_name, final_notice_sent=None):
         from app.models.owner import Owner
         if owner_name is not None:
             stmt = stmt.join(Owner, Disc.owner_id == Owner.id).where(
@@ -60,6 +60,8 @@ class DiscRepository:
             stmt = stmt.where(Disc.is_found == is_found)
         if is_returned is not None:
             stmt = stmt.where(Disc.is_returned == is_returned)
+        if final_notice_sent is not None:
+            stmt = stmt.where(Disc.final_notice_sent == final_notice_sent)
         return stmt
 
     async def list_all(
@@ -70,6 +72,7 @@ class DiscRepository:
         is_found: bool | None = None,
         is_returned: bool | None = None,
         owner_name: str | None = None,
+        final_notice_sent: bool | None = None,
     ) -> list[Disc]:
         offset = (page - 1) * page_size
         stmt = (
@@ -80,13 +83,14 @@ class DiscRepository:
             .limit(page_size)
         )
         stmt = self._apply_filters(
-            stmt, is_found=is_found, is_returned=is_returned, owner_name=owner_name
+            stmt, is_found=is_found, is_returned=is_returned, owner_name=owner_name,
+            final_notice_sent=final_notice_sent,
         )
         result = await self.db.execute(stmt)
         return list(result.scalars().all())
 
     async def list_for_export(
-        self, *, is_found=None, is_returned=None, owner_name=None
+        self, *, is_found=None, is_returned=None, owner_name=None, final_notice_sent=None
     ) -> list[Disc]:
         stmt = (
             select(Disc)
@@ -94,7 +98,8 @@ class DiscRepository:
             .order_by(Disc.created_at.desc())
         )
         stmt = self._apply_filters(
-            stmt, is_found=is_found, is_returned=is_returned, owner_name=owner_name
+            stmt, is_found=is_found, is_returned=is_returned, owner_name=owner_name,
+            final_notice_sent=final_notice_sent,
         )
         result = await self.db.execute(stmt)
         return list(result.scalars().all())
@@ -144,10 +149,12 @@ class DiscRepository:
         is_found: bool | None = None,
         is_returned: bool | None = None,
         owner_name: str | None = None,
+        final_notice_sent: bool | None = None,
     ) -> int:
         stmt = select(func.count()).select_from(Disc)
         stmt = self._apply_filters(
-            stmt, is_found=is_found, is_returned=is_returned, owner_name=owner_name
+            stmt, is_found=is_found, is_returned=is_returned, owner_name=owner_name,
+            final_notice_sent=final_notice_sent,
         )
         result = await self.db.execute(stmt)
         return result.scalar_one()
@@ -169,11 +176,43 @@ class DiscRepository:
             .where(
                 Disc.is_found == True,  # noqa: E712
                 Disc.is_returned == False,  # noqa: E712
+                Disc.final_notice_sent == False,  # noqa: E712
                 Disc.owner_id.isnot(None),
             )
             .options(selectinload(Disc.photos), selectinload(Disc.owner))
         )
         return list(result.scalars().all())
+
+    @staticmethod
+    def _unflagged_with_notifications(min_count: int):
+        from app.models.pickup_event import DiscPickupNotification
+        return (
+            select(DiscPickupNotification.disc_id)
+            .group_by(DiscPickupNotification.disc_id)
+            .having(func.count() >= min_count)
+        )
+
+    async def count_discs_to_flag_final_notice(self, min_count: int) -> int:
+        result = await self.db.execute(
+            select(func.count()).select_from(Disc).where(
+                Disc.final_notice_sent == False,  # noqa: E712
+                Disc.id.in_(self._unflagged_with_notifications(min_count)),
+            )
+        )
+        return result.scalar_one()
+
+    async def flag_final_notice_by_notification_count(self, min_count: int) -> int:
+        """Set final_notice_sent on unflagged discs with >= min_count notifications."""
+        result = await self.db.execute(
+            update(Disc)
+            .where(
+                Disc.final_notice_sent == False,  # noqa: E712
+                Disc.id.in_(self._unflagged_with_notifications(min_count)),
+            )
+            .values(final_notice_sent=True)
+        )
+        await self.db.flush()
+        return result.rowcount
 
     async def find_by_import_key(
         self, *, input_date, manufacturer, name, colors, phone

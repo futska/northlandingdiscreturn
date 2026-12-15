@@ -27,6 +27,10 @@ async def enqueue_pickup_notifications(
             continue
         if await event_repo.disc_already_notified_for_event(disc.id, event.id):
             continue
+        # Read owner fields before update(): its refresh expires disc.owner and
+        # a later access would lazy-load outside the async greenlet.
+        owner_id = disc.owner_id
+        phone_number = disc.owner.phone_number
         prior_count = await event_repo.count_notifications_for_disc(disc.id)
         is_final = prior_count + 1 >= FINAL_NOTICE_THRESHOLD
         await event_repo.create_disc_notification(
@@ -34,9 +38,9 @@ async def enqueue_pickup_notifications(
         )
         if is_final:
             await disc_repo.update(disc, final_notice_sent=True)
-            owner_is_final[disc.owner_id] = True
-        owner_discs[disc.owner_id].append(disc)
-        owner_phone[disc.owner_id] = disc.owner.phone_number
+            owner_is_final[owner_id] = True
+        owner_discs[owner_id].append(disc)
+        owner_phone[owner_id] = phone_number
         notified_disc_count += 1
 
     sms_count = 0

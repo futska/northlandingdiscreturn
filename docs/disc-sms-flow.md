@@ -177,8 +177,9 @@ Source: `backend/app/services/welcome.py`
 Source: `backend/app/services/heads_up.py`
 
 > Hi {name}, this is North Landing Disc Return. We found one of your discs: {disc_desc}.
-> View it and get pickup details at https://discreturn.nl. Questions or comments? Email
-> nldiscman@gmail.com. Reply STOP to opt out.
+> View it at https://discreturn.nl. An additional message will be sent in the next 24
+> hours advising the date and time for the next Disc Return at North Landing. Questions
+> or comments? Email nldiscman@gmail.com. Reply STOP to opt out.
 
 - `{name}` = owner full name, e.g. `Jane Smith`; falls back to `there` if the owner has
   no name.
