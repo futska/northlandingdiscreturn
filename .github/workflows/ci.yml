@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: northlanding
+          POSTGRES_PASSWORD: secret
+          POSTGRES_DB: northlanding_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U northlanding -d northlanding_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    # Mirrors backend/teststack.toml
+    env:
+      DATABASE_URL: postgresql+asyncpg://northlanding:secret@localhost:5432/northlanding_test
+      SECRET_KEY: test-secret-key-for-tests-only
+      API_KEY_HMAC_SECRET: test-api-key-hmac-secret
+      GOOGLE_CLIENT_ID: test-client-id
+      GOOGLE_CLIENT_SECRET: test-client-secret
+      SURGE_API_KEY: test-key
+      SURGE_ACCOUNT_ID: acct_test
+      SURGE_FROM_NUMBER: "+15550000000"
+      SURGE_WEBHOOK_SIGNING_SECRET: test-secret
+      SURGE_API_URL: https://api.surge.app
+      SUPABASE_URL: https://test.supabase.co
+      SUPABASE_SERVICE_KEY: test-service-key
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - run: uv sync --extra dev --frozen
+
+      - run: uv run alembic upgrade head
+
+      - run: uv run pytest
+
+  frontend:
+    name: Frontend tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+
+      - run: npm test
+
+      - run: npm run build
+        env:
+          VITE_API_URL: http://localhost:8000
