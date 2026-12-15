@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "generate": "orval",
     "generate:schema": "cd .. && uv run python scripts/generate-openapi.py",
-    "generate:all": "npm run generate:schema && npm run generate"
+    "generate:all": "npm run generate:schema && npm run generate",
+    "test": "vitest run"
   },
   "dependencies": {
     "@radix-ui/react-avatar": "^1.1.11",
