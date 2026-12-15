@@ -46,6 +46,7 @@ export function AdminDiscsPage() {
 
   const [isFoundFilter, setIsFoundFilter] = useState<boolean | undefined>(undefined)
   const [isReturnedFilter, setIsReturnedFilter] = useState<boolean | undefined>(undefined)
+  const [finalNoticeFilter, setFinalNoticeFilter] = useState<boolean | undefined>(undefined)
   const [ownerNameInput, setOwnerNameInput] = useState('')
   const [ownerNameFilter, setOwnerNameFilter] = useState<string | undefined>(undefined)
 
@@ -69,6 +70,7 @@ export function AdminDiscsPage() {
     is_found: isFoundFilter,
     is_returned: isReturnedFilter,
     owner_name: ownerNameFilter,
+    final_notice_sent: finalNoticeFilter,
   })
   const deleteMutation = useDeleteDisc()
   const updateMutation = useUpdateDisc()
@@ -108,6 +110,16 @@ export function AdminDiscsPage() {
       queryClient.invalidateQueries({ queryKey: getListDiscsQueryKey() })
     } catch {
       setError('Failed to update disc.')
+    }
+  }
+
+  const handleClearFinalNotice = async (discId: string) => {
+    setError('')
+    try {
+      await updateMutation.mutateAsync({ discId, data: { final_notice_sent: false } })
+      queryClient.invalidateQueries({ queryKey: getListDiscsQueryKey() })
+    } catch {
+      setError('Failed to clear final notice.')
     }
   }
 
@@ -255,6 +267,19 @@ export function AdminDiscsPage() {
             </Select>
           </div>
           <div className="flex flex-col gap-1.5">
+            <Label htmlFor="filter-final-notice">Final notice</Label>
+            <Select value={triValue(finalNoticeFilter)} onValueChange={setTri(setFinalNoticeFilter)}>
+              <SelectTrigger id="filter-final-notice" aria-label="Final notice" className="w-36">
+                <SelectValue placeholder="All" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All</SelectItem>
+                <SelectItem value="true">Final notice sent</SelectItem>
+                <SelectItem value="false">No final notice</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="filter-owner">Owner name</Label>
             <Input
               id="filter-owner"
@@ -338,6 +363,9 @@ export function AdminDiscsPage() {
                   </div>
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     <StatusBadge status={discStatus(disc)} />
+                    {disc.final_notice_sent && (
+                      <ClearFinalNoticeButton onClick={() => handleClearFinalNotice(disc.id)} />
+                    )}
                     <FoundToggle isFound={disc.is_found} onClick={() => handleToggleIsFound(disc.id, disc.is_found)} />
                     <label className="flex cursor-pointer items-center gap-1 text-xs text-muted-foreground">
                       <input
@@ -428,7 +456,12 @@ export function AdminDiscsPage() {
                         />
                       </TableCell>
                       <TableCell>
-                        <StatusBadge status={discStatus(disc)} />
+                        <div className="flex flex-col items-start gap-1">
+                          <StatusBadge status={discStatus(disc)} />
+                          {disc.final_notice_sent && (
+                            <ClearFinalNoticeButton onClick={() => handleClearFinalNotice(disc.id)} />
+                          )}
+                        </div>
                       </TableCell>
                       <TableCell
                         className="max-w-[7rem] truncate font-mono text-xs text-muted-foreground"
@@ -484,6 +517,19 @@ export function AdminDiscsPage() {
         </div>
       )}
     </div>
+  )
+}
+
+function ClearFinalNoticeButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title="Remove the final notice mark so the owner can receive one more final notice"
+      className="text-xs text-muted-foreground underline hover:text-foreground"
+    >
+      Clear final notice
+    </button>
   )
 }
 

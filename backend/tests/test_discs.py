@@ -693,3 +693,104 @@ async def test_repo_create_without_id_generates_one(db):
         input_date=_date(2026, 6, 1),
     )
     assert disc.id is not None
+
+
+# --- Final notice flag ---
+
+async def test_list_all_final_notice_filter(db):
+    repo = DiscRepository(db)
+    flagged = await repo.create(manufacturer="X", name="FlaggedFN", colors=["W"], input_date=date.today())
+    await repo.update(flagged, final_notice_sent=True)
+    await repo.create(manufacturer="X", name="PlainFN", colors=["W"], input_date=date.today())
+
+    only = [d.name for d in await repo.list_all(final_notice_sent=True)]
+    assert "FlaggedFN" in only and "PlainFN" not in only
+    rest = [d.name for d in await repo.list_all(final_notice_sent=False)]
+    assert "PlainFN" in rest and "FlaggedFN" not in rest
+    assert await repo.count_all(final_notice_sent=True) == 1
+
+
+async def test_admin_list_discs_final_notice_filter(client, db):
+    admin = await make_admin(db, name="AdminFN", email="adminfn@example.com", google_id="g-adminfn")
+    repo = DiscRepository(db)
+    flagged = await repo.create(manufacturer="X", name="FlaggedEP", colors=["W"], input_date=date.today())
+    await repo.update(flagged, final_notice_sent=True)
+    await repo.create(manufacturer="X", name="PlainEP", colors=["W"], input_date=date.today())
+    await db.commit()
+
+    resp = await client.get("/discs?final_notice_sent=true", headers=admin_headers(admin.id))
+    assert resp.status_code == 200
+    names = [d["name"] for d in resp.json()["items"]]
+    assert names == ["FlaggedEP"]
+    assert resp.json()["items"][0]["final_notice_sent"] is True
+
+
+async def test_admin_can_clear_final_notice(client, db):
+    admin = await make_admin(db, name="AdminFN2", email="adminfn2@example.com", google_id="g-adminfn2")
+    repo = DiscRepository(db)
+    disc = await repo.create(manufacturer="X", name="ClearMe", colors=["W"], input_date=date.today())
+    await repo.update(disc, final_notice_sent=True)
+    await db.commit()
+
+    r = await client.patch(
+        f"/discs/{disc.id}", json={"final_notice_sent": False}, headers=admin_headers(admin.id)
+    )
+    assert r.status_code == 200
+    assert r.json()["final_notice_sent"] is False
+
+
+async def test_non_admin_cannot_clear_final_notice(client, db):
+    user = await UserRepository(db).create(name="U", email="ufn@example.com", google_id="g-ufn")
+    disc = await DiscRepository(db).create(manufacturer="X", name="Keep", colors=["W"], input_date=date.today())
+    await db.commit()
+    r = await client.patch(
+        f"/discs/{disc.id}", json={"final_notice_sent": False}, headers=admin_headers(user.id)
+    )
+    assert r.status_code == 403
+
+
+# --- Final notice backfill / unreturned listing ---
+
+async def _notify_n(db, disc, n):
+    from datetime import datetime, timezone
+    from app.repositories.pickup_event import PickupEventRepository
+    ev_repo = PickupEventRepository(db)
+    ev = await ev_repo.create_event(
+        start_at=datetime(2026, 4, 1, 20, 0, tzinfo=timezone.utc),
+        end_at=datetime(2026, 4, 1, 22, 0, tzinfo=timezone.utc), notes=None,
+    )
+    for _ in range(n):
+        await ev_repo.create_disc_notification(
+            disc_id=disc.id, pickup_event_id=ev.id, is_final_notice=False
+        )
+
+
+async def test_list_unreturned_found_excludes_final_notice(db):
+    from app.repositories.owner import OwnerRepository
+    repo = DiscRepository(db)
+    owner = await OwnerRepository(db).resolve_or_create(
+        first_name="A", last_name="B", phone_number="+15559004444"
+    )
+    keep = await repo.create(manufacturer="X", name="KeepU", colors=["W"], input_date=date.today(), owner_id=owner.id)
+    flagged = await repo.create(manufacturer="X", name="FlaggedU", colors=["W"], input_date=date.today(), owner_id=owner.id)
+    await repo.update(flagged, final_notice_sent=True)
+    names = [d.name for d in await repo.list_unreturned_found()]
+    assert "KeepU" in names and "FlaggedU" not in names
+
+
+async def test_flag_final_notice_by_notification_count(db):
+    repo = DiscRepository(db)
+    many = await repo.create(manufacturer="X", name="Many", colors=["W"], input_date=date.today())
+    few = await repo.create(manufacturer="X", name="Few", colors=["W"], input_date=date.today())
+    await _notify_n(db, many, 6)
+    await _notify_n(db, few, 5)
+    await db.flush()
+
+    assert await repo.count_discs_to_flag_final_notice(6) == 1
+    assert await repo.flag_final_notice_by_notification_count(6) == 1
+    await db.refresh(many)
+    await db.refresh(few)
+    assert many.final_notice_sent is True
+    assert few.final_notice_sent is False
+    # idempotent
+    assert await repo.flag_final_notice_by_notification_count(6) == 0

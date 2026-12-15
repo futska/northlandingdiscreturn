@@ -101,6 +101,7 @@ class DiscUpdate(BaseModel):
     is_clear: bool | None = None
     is_found: bool | None = None
     is_returned: bool | None = None
+    final_notice_sent: bool | None = None
 
     @field_validator("phone_number")
     @classmethod

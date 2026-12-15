@@ -6,7 +6,9 @@ from app.repositories.pickup_event import PickupEventRepository
 
 HEADS_UP_TEMPLATE = (
     "Hi {name}, this is North Landing Disc Return. We found one of your discs: "
-    "{disc_desc}. View it and get pickup details at https://discreturn.nl. "
+    "{disc_desc}. View it at https://discreturn.nl. "
+    "An additional message will be sent in the next 24 hours advising the date "
+    "and time for the next Disc Return at North Landing. "
     "Questions or comments? Email nldiscman@gmail.com. "
     "Reply STOP to opt out."
 )

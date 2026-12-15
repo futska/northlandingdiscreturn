@@ -35,6 +35,7 @@ async def list_discs(
     is_found: bool | None = Query(default=None),
     is_returned: bool | None = Query(default=None),
     owner_name: str | None = Query(default=None),
+    final_notice_sent: bool | None = Query(default=None),
 ):
     repo = DiscRepository(db)
     if current_user.is_admin:
@@ -44,11 +45,13 @@ async def list_discs(
             is_found=is_found,
             is_returned=is_returned,
             owner_name=owner_name,
+            final_notice_sent=final_notice_sent,
         )
         total = await repo.count_all(
             is_found=is_found,
             is_returned=is_returned,
             owner_name=owner_name,
+            final_notice_sent=final_notice_sent,
         )
     else:
         user_repo = UserRepository(db)

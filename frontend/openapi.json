@@ -217,6 +217,22 @@
               ],
               "title": "Owner Name"
             }
+          },
+          {
+            "name": "final_notice_sent",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Final Notice Sent"
+            }
           }
         ],
         "responses": {
@@ -2147,6 +2163,17 @@
               }
             ],
             "title": "Is Returned"
+          },
+          "final_notice_sent": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Final Notice Sent"
           }
         },
         "type": "object",
